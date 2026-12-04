@@ -1,0 +1,355 @@
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+from scipy import stats
+import streamlit as st
+
+st.set_page_config(
+    page_title="Dashboard EDA - Global Power Plant Database",
+    layout="wide",
+)
+
+
+def clasificar_grupo(combustible):
+    if combustible in ["Hydro", "Solar", "Wind", "Geothermal", "Wave and Tidal", "Biomass"]:
+        return "Renovables"
+    elif combustible in ["Coal", "Gas"]:
+        return "Carbón y Gas"
+    elif combustible == "Nuclear":
+        return "Nuclear"
+    return "Otras"
+
+
+@st.cache_data
+def cargar_datos():
+    df = pd.read_csv("global_power_plant_database.csv")
+    df = df.dropna(subset=["fuel1", "capacity_mw"]).copy()
+    df["grupo"] = df["fuel1"].apply(clasificar_grupo)
+    return df
+
+
+datos = cargar_datos()
+
+# Filtros en la barra lateral (categórico + numérico)
+with st.sidebar:
+    st.header("Filtros")
+    opciones_fuel = sorted(datos["fuel1"].unique())
+    sel_fuel = st.multiselect(
+        "Tipo de combustible principal (fuel1)",
+        options=opciones_fuel,
+        default=opciones_fuel,
+    )
+
+    min_cap = float(datos["capacity_mw"].min())
+    max_cap = float(datos["capacity_mw"].max())
+    rango_cap = st.slider(
+        "Capacidad instalada [MW]",
+        min_value=min_cap,
+        max_value=max_cap,
+        value=(min_cap, max_cap),
+    )
+
+dff = datos[
+    datos["fuel1"].isin(sel_fuel)
+    & datos["capacity_mw"].between(rango_cap[0], rango_cap[1])
+].copy()
+
+if dff.empty:
+    st.warning("No hay registros con los filtros seleccionados. Ajusta los filtros.")
+    st.stop()
+
+st.title("Análisis Exploratorio de Plantas de Generación Eléctrica a Nivel Global")
+st.caption("Basado en Global Power Plant Database — Tarea 4 (UNAD)")
+
+# Métricas clave sobre datos filtrados (dff)
+c1, c2, c3 = st.columns(3)
+c1.metric("Registros", f"{len(dff):,}")
+c2.metric("Media capacidad [MW]", f"{dff['capacity_mw'].mean():.2f}")
+c3.metric("Desviación estándar [MW]", f"{dff['capacity_mw'].std():.2f}")
+
+tab1, tab2, tab3, tab4 = st.tabs([
+    "Exploración de datos",
+    "Visualizaciones",
+    "Validación estadística",
+    "Hallazgos",
+])
+
+with tab1:
+    st.subheader("Datos filtrados")
+    cols_mostrar = [
+        c
+        for c in [
+            "name",
+            "country_long",
+            "fuel1",
+            "grupo",
+            "capacity_mw",
+            "commissioning_year",
+            "estimated_generation_gwh",
+            "estimated_generation_gwh_2017",
+        ]
+        if c in dff.columns
+    ]
+    st.dataframe(dff[cols_mostrar], width="stretch")
+
+    st.subheader("Resumen por tipo de combustible (fuel1)")
+    st.dataframe(dff.groupby("fuel1")["capacity_mw"].describe(), width="stretch")
+
+with tab2:
+    # 1. Gráfico de tortas comparativas
+    st.subheader("1. Proporción por número de plantas vs. capacidad total [MW]")
+    colores_grupo = {
+        "Renovables": "#66b3ff",
+        "Carbón y Gas": "#ff9999",
+        "Nuclear": "#99ff99",
+        "Otras": "#ffcc99",
+    }
+    fig_pie, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5))
+
+    conteo = dff["grupo"].value_counts()
+    if not conteo.empty:
+        conteo.plot(
+            kind="pie",
+            ax=ax1,
+            autopct="%1.1f%%",
+            startangle=140,
+            colors=[colores_grupo.get(k, "#cccccc") for k in conteo.index],
+            wedgeprops={"edgecolor": "white"},
+        )
+    ax1.set_title("Proporción por Número de Plantas")
+    ax1.set_ylabel("")
+
+    suma_mw = dff.groupby("grupo")["capacity_mw"].sum()
+    suma_mw = suma_mw[suma_mw > 0]
+    if not suma_mw.empty:
+        suma_mw.plot(
+            kind="pie",
+            ax=ax2,
+            autopct="%1.1f%%",
+            startangle=140,
+            colors=[colores_grupo.get(k, "#cccccc") for k in suma_mw.index],
+            wedgeprops={"edgecolor": "white"},
+        )
+    ax2.set_title("Proporción por Capacidad Total [MW]")
+    ax2.set_ylabel("")
+    plt.tight_layout()
+    st.pyplot(fig_pie)
+    plt.close(fig_pie)
+    st.caption("Compara cuántas plantas aporta cada bloque frente a su peso en megavatios totales.")
+
+    # 2. Gráfico de dispersión con línea de tendencia
+    st.subheader("2. Capacidad instalada [MW] vs. generación estimada [GWh]")
+    gen_cols = [c for c in dff.columns if "estimated_generation_gwh" in c.lower()]
+    if gen_cols:
+        gcol = gen_cols[0]
+        df_sc = dff.dropna(subset=["capacity_mw", gcol]).copy()
+        df_sc["capacity_mw"] = pd.to_numeric(df_sc["capacity_mw"], errors="coerce")
+        df_sc[gcol] = pd.to_numeric(df_sc[gcol], errors="coerce")
+        df_sc = df_sc.dropna(subset=["capacity_mw", gcol])
+
+        fig_sc, ax_sc = plt.subplots(figsize=(9, 5))
+        if len(df_sc) >= 2:
+            sns.regplot(
+                data=df_sc,
+                x="capacity_mw",
+                y=gcol,
+                scatter_kws={"alpha": 0.45, "color": "royalblue"},
+                line_kws={"color": "red", "linewidth": 2},
+                ax=ax_sc,
+            )
+        ax_sc.set_title("Relación entre Capacidad Instalada y Generación Estimada")
+        ax_sc.set_xlabel("Capacidad Instalada [MW]")
+        ax_sc.set_ylabel(f"Generación Estimada ({gcol})")
+        plt.tight_layout()
+        st.pyplot(fig_sc)
+        plt.close(fig_sc)
+        st.caption(
+            "Ilustra la tendencia creciente de la generación estimada al aumentar la capacidad en MW."
+        )
+    else:
+        st.info("No se encontró una columna de generación estimada en el dataset.")
+
+    # 3. Gráfico de violín: Capacidad instalada [MW] por tipo de combustible (fuel1)
+    st.subheader("3. Distribución de capacidad instalada [MW] por tipo de combustible")
+    fig_vio, ax_vio = plt.subplots(figsize=(12, 5.5))
+    sns.violinplot(
+        data=dff,
+        x="fuel1",
+        y="capacity_mw",
+        hue="fuel1",
+        palette="Set2",
+        legend=False,
+        cut=0,
+        ax=ax_vio,
+    )
+    ax_vio.set_title("Distribución de Capacidad Instalada (MW) por Tipo de Combustible")
+    ax_vio.set_xlabel("Tipo de Combustible Principal (fuel1)")
+    ax_vio.set_ylabel("Capacidad Instalada [MW]")
+    plt.xticks(rotation=45, ha="right")
+    plt.tight_layout()
+    st.pyplot(fig_vio)
+    plt.close(fig_vio)
+    st.caption(
+        "Compara la dispersión y concentración de la capacidad en MW según cada combustible seleccionado."
+    )
+
+    # Exploración opcional dentro de tab2 (no suma como gráfico principal visible)
+    with st.expander(
+        "Exploración opcional: Evolución por año de entrada en operación (commissioning_year)"
+    ):
+        ren_fuels = {"Solar", "Wind", "Hydro", "Geothermal", "Biomass", "Wave and Tidal"}
+        gc_fuels = {"Gas", "Coal"}
+        fn_fuels = {"Gas", "Coal", "Nuclear"}
+
+        metric_col = gen_cols[0] if gen_cols else "capacity_mw"
+        metric_label = (
+            f"Generación estimada ({metric_col})"
+            if gen_cols
+            else "Capacidad instalada [MW]"
+        )
+
+        df_ev = dff.copy()
+        df_ev["commissioning_year"] = pd.to_numeric(df_ev["commissioning_year"], errors="coerce")
+        df_ev["capacity_mw"] = pd.to_numeric(df_ev["capacity_mw"], errors="coerce")
+        df_ev[metric_col] = pd.to_numeric(df_ev[metric_col], errors="coerce")
+
+        df_ev = df_ev.dropna(subset=["commissioning_year"])
+        df_ev["year"] = df_ev["commissioning_year"].astype(int)
+        df_ev = df_ev[(df_ev["year"] >= 1900) & (df_ev["year"] <= 2026)]
+
+        if df_ev.empty:
+            st.info(
+                "No hay registros con año de entrada en operación válido en los filtros actuales."
+            )
+        else:
+            st.caption(
+                "Nota: Agrupado por 'commissioning_year' (solo plantas con año reportado en los "
+                "datos filtrados). No representa una serie histórica completa de generación anual "
+                "ni de retiros de plantas."
+            )
+
+            ren_cnt = (
+                df_ev[df_ev["fuel1"].isin(ren_fuels)]
+                .groupby("year")
+                .size()
+                .sort_index()
+            )
+            gc_cnt = (
+                df_ev[df_ev["fuel1"].isin(gc_fuels)]
+                .groupby(["year", "fuel1"])
+                .size()
+                .unstack(fill_value=0)
+                .sort_index()
+            )
+
+            fig_cnt, ax_cnt = plt.subplots(2, 1, figsize=(10, 6.5), sharex=True)
+
+            ax_cnt[0].bar(ren_cnt.index, ren_cnt.values)
+            ax_cnt[0].set_title("Cantidad de plantas — Energías Renovables por año")
+            ax_cnt[0].set_ylabel("N.º de plantas")
+
+            bottom_gc = np.zeros(len(gc_cnt))
+            for fuel in [f for f in ["Gas", "Coal"] if f in gc_cnt.columns]:
+                ax_cnt[1].bar(gc_cnt.index, gc_cnt[fuel].values, bottom=bottom_gc, label=fuel)
+                bottom_gc += gc_cnt[fuel].values
+
+            ax_cnt[1].set_title("Cantidad de plantas — Gas y Carbón por año")
+            ax_cnt[1].set_xlabel("Año de entrada en operación (commissioning_year)")
+            ax_cnt[1].set_ylabel("N.º de plantas")
+            if not gc_cnt.empty:
+                ax_cnt[1].legend(title="Combustible")
+
+            plt.tight_layout()
+            st.pyplot(fig_cnt)
+            plt.close(fig_cnt)
+
+            ren_val = (
+                df_ev[df_ev["fuel1"].isin(ren_fuels)]
+                .groupby("year")[metric_col]
+                .sum()
+                .sort_index()
+            )
+            fn_val = (
+                df_ev[df_ev["fuel1"].isin(fn_fuels)]
+                .groupby(["year", "fuel1"])[metric_col]
+                .sum()
+                .unstack(fill_value=0)
+                .sort_index()
+            )
+
+            fig_val, ax_val = plt.subplots(2, 1, figsize=(10, 6.5), sharex=True)
+
+            ax_val[0].bar(ren_val.index, ren_val.values)
+            ax_val[0].set_title(f"{metric_label} — Energías Renovables por año")
+            ax_val[0].set_ylabel(metric_label)
+
+            bottom_fn = np.zeros(len(fn_val))
+            for fuel in [f for f in ["Gas", "Coal", "Nuclear"] if f in fn_val.columns]:
+                ax_val[1].bar(fn_val.index, fn_val[fuel].values, bottom=bottom_fn, label=fuel)
+                bottom_fn += fn_val[fuel].values
+
+            ax_val[1].set_title(f"{metric_label} — Gas, Carbón y Nuclear por año")
+            ax_val[1].set_xlabel("Año de entrada en operación (commissioning_year)")
+            ax_val[1].set_ylabel(metric_label)
+            if not fn_val.empty:
+                ax_val[1].legend(title="Combustible")
+
+            plt.tight_layout()
+            st.pyplot(fig_val)
+            plt.close(fig_val)
+
+with tab3:
+    st.subheader("Validación estadística: Gas vs. Carbón en capacidad instalada [MW]")
+    st.write(
+        "Esta prueba revisa si el tamaño promedio en MW de las plantas de Gas y de "
+        "Carbón es distinto en los datos seleccionados; si hay diferencia marcada, "
+        "respalda que ambos grupos tienen escalas de potencia distintas en la muestra, "
+        "sin afirmar que un combustible cause el tamaño de la planta."
+    )
+
+    gas_vals = dff.loc[dff["fuel1"] == "Gas", "capacity_mw"].dropna()
+    coal_vals = dff.loc[dff["fuel1"] == "Coal", "capacity_mw"].dropna()
+
+    if len(gas_vals) >= 2 and len(coal_vals) >= 2:
+        t_stat, p_val = stats.ttest_ind(gas_vals, coal_vals, equal_var=False)
+
+        if p_val < 0.05:
+            st.success(
+                "En los datos seleccionados, la capacidad promedio entre plantas de Gas y de "
+                "Carbón muestra una diferencia clara que no parece deberse al azar."
+            )
+        else:
+            st.info(
+                "Con los filtros seleccionados, no hay evidencia suficiente para afirmar que "
+                "el promedio de capacidad entre Gas y Carbón sea diferente."
+            )
+
+        with st.expander("Detalle técnico"):
+            st.write(f"Promedio Gas: {gas_vals.mean():.2f} MW (n = {len(gas_vals)})")
+            st.write(f"Promedio Carbón: {coal_vals.mean():.2f} MW (n = {len(coal_vals)})")
+            st.write(f"Estadístico t: {t_stat:.4f}")
+            st.write(f"Valor p (p-value): {p_val:.4e}")
+    else:
+        st.warning(
+            "Se necesitan al menos 2 plantas de Gas y 2 de Carbón en los filtros actuales "
+            "para realizar la comparación."
+        )
+
+with tab4:
+    st.subheader("Hallazgos")
+    st.markdown(
+        """
+        **¿Qué analicé?**  
+        Revisé la información de plantas de generación eléctrica a nivel mundial de la *Global Power Plant Database*, considerando el tipo de combustible principal, la capacidad instalada en megavatios (MW) y la generación estimada en gigavatios-hora (GWh).
+
+        **¿Qué encontré?**  
+        Al contrastar ambos gráficos de tortas, se evidencia un contraste clave en la infraestructura energética global: mientras que las Energías Renovables dominan ampliamente en cantidad con el 66.4% del total de las plantas instaladas, el bloque de Carbón y Gas concentra la mayor parte de la capacidad real de generación con el 57.0% de los megavatios totales. Esto muestra que, aunque existe una alta cantidad de plantas renovables, las centrales de combustibles fósiles siguen concentrando gran escala en potencia instalada. Asimismo, en el gráfico de dispersión las plantas de mayor capacidad tienden a asociarse con mayores estimaciones de generación, y en el gráfico de violín por tipo de combustible se aprecia que las fuentes renovables suelen concentrarse en escalas menores frente a picos más altos en otras tecnologías.
+
+        **¿Qué significa?**  
+        Aunque la presencia de plantas de energía limpia ha crecido en número, todavía se requiere mayor escala y desarrollo tecnológico para consolidar más centrales limpias de gran capacidad, al tiempo que se observa una mayor atención global hacia la sostenibilidad y el avance de las energías limpias frente a fuentes como el carbón, el gas o la nuclear, cuya participación en nuevos desarrollos o expansión puede enfrentar mayores restricciones. Esto no implica que un tipo de combustible cause por sí mismo el tamaño de una planta ni que la transición ocurra al mismo ritmo en todos los países.
+
+        **¿Qué se recomendaría?**  
+        Para evaluar proyectos o políticas energéticas, conviene analizar simultáneamente el número de plantas y su capacidad en MW en lugar de mirar un solo indicador. También es recomendable complementar estos resultados con datos locales de operación, disponibilidad del recurso y costos antes de tomar decisiones de inversión.
+        """
+    )
