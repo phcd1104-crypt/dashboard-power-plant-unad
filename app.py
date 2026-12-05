@@ -336,20 +336,104 @@ with tab3:
             "para realizar la comparación."
         )
 
+
 with tab4:
+
     st.subheader("Hallazgos")
+
+    # ==========================================
+    # CALCULAR PORCENTAJES DINÁMICOS
+    # ==========================================
+
+    # Porcentaje de plantas que pertenecen a energías renovables
+    cantidad_renovables = (dff["grupo"] == "Renovables").sum()
+
+    porcentaje_renovables = (
+        cantidad_renovables / len(dff) * 100
+        if len(dff) > 0 else 0
+    )
+
+    # Porcentaje de capacidad instalada de Carbón y Gas
+    capacidad_total = dff["capacity_mw"].sum()
+
+    capacidad_carbon_gas = dff.loc[
+        dff["grupo"] == "Carbón y Gas",
+        "capacity_mw"
+    ].sum()
+
+    porcentaje_carbon_gas = (
+        capacidad_carbon_gas / capacidad_total * 100
+        if capacidad_total > 0 else 0
+    )
+
+    # ==========================================
+    # MOSTRAR RESULTADOS CALCULADOS
+    # ==========================================
+
+    st.markdown("### Indicadores de los datos seleccionados")
+
+    col1, col2 = st.columns(2)
+
+    col1.metric(
+        "Plantas de energías renovables",
+        f"{porcentaje_renovables:.1f}%"
+    )
+
+    col2.metric(
+        "Capacidad instalada de Carbón y Gas",
+        f"{porcentaje_carbon_gas:.1f}%"
+    )
+
+    # ==========================================
+    # NARRATIVA DINÁMICA
+    # ==========================================
+
     st.markdown(
-        """
-        **¿Qué analicé?**  
-        Revisé la información de plantas de generación eléctrica a nivel mundial de la *Global Power Plant Database*, considerando el tipo de combustible principal, la capacidad instalada en megavatios (MW) y la generación estimada en gigavatios-hora (GWh).
+        f"""
+        **¿Qué analicé?**
 
-        **¿Qué encontré?**  
-        Al contrastar ambos gráficos de tortas, se evidencia un contraste clave en la infraestructura energética global: mientras que las Energías Renovables dominan ampliamente en cantidad con el 66.4% del total de las plantas instaladas, el bloque de Carbón y Gas concentra la mayor parte de la capacidad real de generación con el 57.0% de los megavatios totales. Esto muestra que, aunque existe una alta cantidad de plantas renovables, las centrales de combustibles fósiles siguen concentrando gran escala en potencia instalada. Asimismo, en el gráfico de dispersión las plantas de mayor capacidad tienden a asociarse con mayores estimaciones de generación, y en el gráfico de violín por tipo de combustible se aprecia que las fuentes renovables suelen concentrarse en escalas menores frente a picos más altos en otras tecnologías.
+        Revisé la información de plantas de generación eléctrica
+        a nivel mundial de la *Global Power Plant Database*,
+        considerando el tipo de combustible principal, la
+        capacidad instalada en megavatios (MW) y la generación
+        estimada en gigavatios-hora (GWh).
 
-        **¿Qué significa?**  
-        Aunque la presencia de plantas de energía limpia ha crecido en número, todavía se requiere mayor escala y desarrollo tecnológico para consolidar más centrales limpias de gran capacidad, al tiempo que se observa una mayor atención global hacia la sostenibilidad y el avance de las energías limpias frente a fuentes como el carbón, el gas o la nuclear, cuya participación en nuevos desarrollos o expansión puede enfrentar mayores restricciones. Esto no implica que un tipo de combustible cause por sí mismo el tamaño de una planta ni que la transición ocurra al mismo ritmo en todos los países.
+        **¿Qué encontré?**
 
-        **¿Qué se recomendaría?**  
-        Para evaluar proyectos o políticas energéticas, conviene analizar simultáneamente el número de plantas y su capacidad en MW en lugar de mirar un solo indicador. También es recomendable complementar estos resultados con datos locales de operación, disponibilidad del recurso y costos antes de tomar decisiones de inversión.
+        Al contrastar los resultados se observa que las energías
+        renovables representan el **{porcentaje_renovables:.1f}%**
+        de las plantas incluidas en los filtros seleccionados.
+        Por otra parte, las plantas de Carbón y Gas concentran
+        el **{porcentaje_carbon_gas:.1f}%** de la capacidad
+        instalada total de esa selección.
+
+        Esto muestra que la cantidad de plantas y la capacidad
+        instalada son indicadores diferentes. Una fuente puede
+        tener muchas plantas, pero no necesariamente concentrar
+        la mayor capacidad instalada.
+
+        Asimismo, en el gráfico de dispersión se observa una
+        asociación entre la capacidad instalada y la generación
+        estimada. En el gráfico de violín se puede comparar la
+        distribución de capacidad entre los diferentes tipos
+        de combustible.
+
+        **¿Qué significa?**
+
+        Los resultados permiten identificar diferencias en la
+        distribución de la infraestructura energética mundial.
+        Sin embargo, estos datos no demuestran que un tipo de
+        combustible cause por sí mismo una mayor capacidad o
+        generación. También es importante considerar las
+        características de cada país y de cada tecnología.
+
+        **¿Qué se recomendaría?**
+
+        Para evaluar proyectos o políticas energéticas, conviene
+        analizar simultáneamente el número de plantas y su
+        capacidad instalada en MW. También es recomendable
+        complementar estos resultados con información local
+        de operación, disponibilidad del recurso y costos
+        antes de tomar decisiones.
         """
     )
