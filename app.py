@@ -383,19 +383,35 @@ with tab4:
 
     # GRÁFICO 2: Capacidad instalada frente a generación estimada
 
+    
     st.markdown("#### 2. Capacidad instalada vs. generación estimada")
 
-    columnas_scatter = ["capacity_mw", "estimated_generation_gwh"]
+    # Seleccionar las variables necesarias y eliminar valores vacíos
+    columnas_scatter = [
+        "capacity_mw",
+        "estimated_generation_gwh"
+    ]
 
     datos_scatter = dff[columnas_scatter].dropna()
 
+    # Excluir capacidades negativas o iguales a cero
+    # y generaciones estimadas negativas
     datos_scatter = datos_scatter[
         (datos_scatter["capacity_mw"] > 0) &
         (datos_scatter["estimated_generation_gwh"] >= 0)
     ]
 
-    if not datos_scatter.empty:
+    if len(datos_scatter) >= 2:
 
+        # Calcular correlación de Pearson
+        correlacion = datos_scatter[
+            "capacity_mw"
+        ].corr(
+            datos_scatter["estimated_generation_gwh"],
+            method="pearson"
+        )
+
+        # Mostrar gráfico de dispersión
         st.scatter_chart(
             datos_scatter,
             x="capacity_mw",
@@ -404,18 +420,62 @@ with tab4:
             y_label="Generación estimada (GWh)"
         )
 
+        # Mostrar coeficiente de correlación
+        if pd.notna(correlacion):
+
+            st.metric(
+                "Correlación entre capacidad y generación",
+                f"{correlacion:.3f}"
+            )
+
+            # Interpretar la intensidad y dirección
+            if correlacion >= 0.7:
+                interpretacion = "asociación positiva fuerte"
+            elif correlacion >= 0.3:
+                interpretacion = "asociación positiva moderada"
+            elif correlacion > 0:
+                interpretacion = "asociación positiva débil"
+            elif correlacion <= -0.7:
+                interpretacion = "asociación negativa fuerte"
+            elif correlacion <= -0.3:
+                interpretacion = "asociación negativa moderada"
+            elif correlacion < 0:
+                interpretacion = "asociación negativa débil"
+            else:
+                interpretacion = "ausencia de asociación lineal"
+
+            st.info(
+                f"**Interpretación:** Los datos muestran una "
+                f"{interpretacion} entre la capacidad instalada "
+                f"y la generación estimada."
+            )
+
+        else:
+            st.warning(
+                "No fue posible calcular la correlación. "
+                "Verifica que las variables tengan suficiente "
+                "variabilidad."
+            )
+
+        # Explicación para audiencia no técnica
         st.caption(
             "Cada punto representa una planta de generación eléctrica. "
-            "El gráfico permite observar si las plantas con mayor "
-            "capacidad instalada también presentan mayores niveles "
-            "de generación estimada. Esta asociación no demuestra causalidad."
+            "El coeficiente de correlación indica la dirección y la "
+            "intensidad de la asociación lineal entre las dos variables. "
+            "Un valor positivo indica que ambas tienden a aumentar juntas; "
+            "un valor negativo indica que tienden a moverse en direcciones "
+            "opuestas. Esta asociación no demuestra que una variable "
+            "cause cambios en la otra."
         )
 
     else:
         st.info(
             "No hay suficientes datos disponibles para construir "
-            "el gráfico de dispersión con los filtros seleccionados."
+            "el gráfico de dispersión y calcular la correlación "
+            "con los filtros seleccionados. Se necesitan al menos "
+            "dos registros válidos."
         )
+
 
 
     # ==========================================
