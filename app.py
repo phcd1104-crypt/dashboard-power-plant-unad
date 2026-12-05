@@ -138,18 +138,46 @@ with tab2:
     plt.close(fig_pie)
     st.caption("Compara cuántas plantas aporta cada bloque frente a su peso en megavatios totales.")
 
-    # 2. Gráfico de dispersión con línea de tendencia
+  
+    # 2. Gráfico de dispersión con línea de tendencia y correlación
     st.subheader("2. Capacidad instalada [MW] vs. generación estimada [GWh]")
-    gen_cols = [c for c in dff.columns if "estimated_generation_gwh" in c.lower()]
+
+    gen_cols = [
+        c for c in dff.columns
+        if "estimated_generation_gwh" in c.lower()
+    ]
+
     if gen_cols:
         gcol = gen_cols[0]
-        df_sc = dff.dropna(subset=["capacity_mw", gcol]).copy()
-        df_sc["capacity_mw"] = pd.to_numeric(df_sc["capacity_mw"], errors="coerce")
-        df_sc[gcol] = pd.to_numeric(df_sc[gcol], errors="coerce")
-        df_sc = df_sc.dropna(subset=["capacity_mw", gcol])
 
-        fig_sc, ax_sc = plt.subplots(figsize=(9, 5))
+        df_sc = dff[["capacity_mw", gcol]].copy()
+
+        df_sc["capacity_mw"] = pd.to_numeric(
+            df_sc["capacity_mw"], errors="coerce"
+        )
+
+        df_sc[gcol] = pd.to_numeric(
+            df_sc[gcol], errors="coerce"
+        )
+
+        df_sc = df_sc.dropna()
+
+        df_sc = df_sc[
+            (df_sc["capacity_mw"] > 0) &
+            (df_sc[gcol] >= 0)
+        ]
+
         if len(df_sc) >= 2:
+
+            # Calcular correlación de Pearson
+            correlacion = df_sc["capacity_mw"].corr(
+                df_sc[gcol],
+                method="pearson"
+            )
+
+            # Construir gráfico de dispersión
+            fig_sc, ax_sc = plt.subplots(figsize=(9, 5))
+
             sns.regplot(
                 data=df_sc,
                 x="capacity_mw",
@@ -158,23 +186,70 @@ with tab2:
                 line_kws={"color": "red", "linewidth": 2},
                 ax=ax_sc,
             )
-        ax_sc.set_title("Relación entre Capacidad Instalada y Generación Estimada")
-        ax_sc.set_xlabel("Capacidad Instalada [MW]")
-        ax_sc.set_ylabel(f"Generación Estimada ({gcol})")
-        plt.tight_layout()
-        st.pyplot(fig_sc)
-        plt.close(fig_sc)
-        
-st.caption(
-    "Se observa una asociación positiva entre la capacidad "
-    "instalada y la generación estimada: las plantas con mayor "
-    "capacidad tienden a presentar mayores valores de generación. "
-    "Esta relación representa una asociación estadística y no "
-    "demuestra que una variable cause cambios en la otra."
-)
+
+            ax_sc.set_title(
+                "Relación entre Capacidad Instalada y Generación Estimada"
+            )
+            ax_sc.set_xlabel("Capacidad Instalada [MW]")
+            ax_sc.set_ylabel(f"Generación Estimada ({gcol})")
+
+            plt.tight_layout()
+            st.pyplot(fig_sc)
+            plt.close(fig_sc)
+
+            # Mostrar correlación
+            if pd.notna(correlacion):
+
+                st.metric(
+                    "Correlación entre capacidad y generación",
+                    f"{correlacion:.3f}"
+                )
+
+                if correlacion >= 0.7:
+                    interpretacion = "positiva fuerte"
+                elif correlacion >= 0.3:
+                    interpretacion = "positiva moderada"
+                elif correlacion > 0:
+                    interpretacion = "positiva débil"
+                elif correlacion <= -0.7:
+                    interpretacion = "negativa fuerte"
+                elif correlacion <= -0.3:
+                    interpretacion = "negativa moderada"
+                elif correlacion < 0:
+                    interpretacion = "negativa débil"
+                else:
+                    interpretacion = "sin asociación lineal apreciable"
+
+                st.info(
+                    f"Se observa una asociación lineal {interpretacion} "
+                    "entre la capacidad instalada y la generación estimada."
+                )
+
+            else:
+                st.warning(
+                    "No fue posible calcular la correlación. "
+                    "Las variables pueden tener poca variabilidad."
+                )
+
+            st.caption(
+                "Cada punto representa una planta de generación eléctrica. "
+                "La correlación indica la dirección y la intensidad de la "
+                "asociación lineal entre las variables. Esta asociación "
+                "no demuestra que una variable cause cambios en la otra."
+            )
+
+        else:
+            st.info(
+                "No hay suficientes registros válidos para construir "
+                "el gráfico de dispersión."
+            )
 
     else:
-        st.info("No se encontró una columna de generación estimada en el dataset.")
+        st.info(
+            "No se encontró una columna de generación estimada "
+            "en el dataset."
+        )
+
 
     # 3. Gráfico de violín: Capacidad instalada [MW] por tipo de combustible (fuel1)
     st.subheader("3. Distribución de capacidad instalada [MW] por tipo de combustible")
