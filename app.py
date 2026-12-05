@@ -164,9 +164,15 @@ with tab2:
         plt.tight_layout()
         st.pyplot(fig_sc)
         plt.close(fig_sc)
-        st.caption(
-            "Ilustra la tendencia creciente de la generación estimada al aumentar la capacidad en MW."
-        )
+        
+st.caption(
+    "Se observa una asociación positiva entre la capacidad "
+    "instalada y la generación estimada: las plantas con mayor "
+    "capacidad tienden a presentar mayores valores de generación. "
+    "Esta relación representa una asociación estadística y no "
+    "demuestra que una variable cause cambios en la otra."
+)
+
     else:
         st.info("No se encontró una columna de generación estimada en el dataset.")
 
