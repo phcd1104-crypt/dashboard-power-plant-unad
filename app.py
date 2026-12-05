@@ -380,42 +380,140 @@ with tab2:
             st.pyplot(fig_val)
             plt.close(fig_val)
 
+
 with tab3:
-    st.subheader("Validación estadística: Gas vs. Carbón en capacidad instalada [MW]")
-    st.write(
-        "Esta prueba revisa si el tamaño promedio en MW de las plantas de Gas y de "
-        "Carbón es distinto en los datos seleccionados; si hay diferencia marcada, "
-        "respalda que ambos grupos tienen escalas de potencia distintas en la muestra, "
-        "sin afirmar que un combustible cause el tamaño de la planta."
+    st.subheader(
+        "Validación estadística: Gas vs. Carbón en capacidad instalada [MW]"
     )
 
-    gas_vals = dff.loc[dff["fuel1"] == "Gas", "capacity_mw"].dropna()
-    coal_vals = dff.loc[dff["fuel1"] == "Coal", "capacity_mw"].dropna()
+    st.write(
+        "Se utiliza la prueba t de Welch para evaluar si existe una "
+        "diferencia estadísticamente significativa entre la capacidad "
+        "instalada promedio de las plantas de Gas y Carbón."
+    )
+
+    st.markdown("**Hipótesis estadísticas**")
+    st.write(
+        "- H₀: las capacidades promedio de Gas y Carbón son iguales."
+    )
+    st.write(
+        "- H₁: las capacidades promedio de Gas y Carbón son diferentes."
+    )
+
+    alpha = 0.05
+
+    gas_vals = pd.to_numeric(
+        dff.loc[dff["fuel1"] == "Gas", "capacity_mw"],
+        errors="coerce"
+    ).dropna()
+
+    coal_vals = pd.to_numeric(
+        dff.loc[dff["fuel1"] == "Coal", "capacity_mw"],
+        errors="coerce"
+    ).dropna()
+
+    # Excluir valores no positivos
+    gas_vals = gas_vals[gas_vals > 0]
+    coal_vals = coal_vals[coal_vals > 0]
 
     if len(gas_vals) >= 2 and len(coal_vals) >= 2:
-        t_stat, p_val = stats.ttest_ind(gas_vals, coal_vals, equal_var=False)
 
-        if p_val < 0.05:
+        resultado = stats.ttest_ind(
+            gas_vals,
+            coal_vals,
+            equal_var=False
+        )
+
+        t_stat = resultado.statistic
+        p_val = resultado.pvalue
+
+        media_gas = gas_vals.mean()
+        media_coal = coal_vals.mean()
+        diferencia = media_gas - media_coal
+
+        # Error estándar de la diferencia de medias
+        var_gas = gas_vals.var(ddof=1)
+        var_coal = coal_vals.var(ddof=1)
+
+        error_estandar = np.sqrt(
+            var_gas / len(gas_vals)
+            + var_coal / len(coal_vals)
+        )
+
+        # Grados de libertad aproximados de Welch
+        numerador = (
+            var_gas / len(gas_vals)
+            + var_coal / len(coal_vals)
+        ) ** 2
+
+        denominador = (
+            (var_gas / len(gas_vals)) ** 2
+            / (len(gas_vals) - 1)
+            + (var_coal / len(coal_vals)) ** 2
+            / (len(coal_vals) - 1)
+        )
+
+        grados_libertad = numerador / denominador
+
+        # Intervalo de confianza del 95 %
+        valor_critico = stats.t.ppf(
+            1 - alpha / 2,
+            grados_libertad
+        )
+
+        margen_error = valor_critico * error_estandar
+
+        limite_inferior = diferencia - margen_error
+        limite_superior = diferencia + margen_error
+
+        st.markdown("### Resultados de la comparación")
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric("Promedio Gas [MW]", f"{media_gas:,.2f}")
+        c2.metric("Promedio Carbón [MW]", f"{media_coal:,.2f}")
+        c3.metric("Diferencia Gas - Carbón [MW]", f"{diferencia:,.2f}")
+
+        st.write(f"**Plantas de Gas:** {len(gas_vals):,}")
+        st.write(f"**Plantas de Carbón:** {len(coal_vals):,}")
+        st.write(f"**Estadístico t:** {t_stat:.4f}")
+        st.write(f"**Valor p:** {p_val:.4e}")
+        st.write(
+            f"**Intervalo de confianza del 95 %:** "
+            f"[{limite_inferior:,.2f}, {limite_superior:,.2f}] MW"
+        )
+
+        st.markdown("### Interpretación estadística")
+
+        if p_val < alpha:
             st.success(
-                "En los datos seleccionados, la capacidad promedio entre plantas de Gas y de "
-                "Carbón muestra una diferencia clara que no parece deberse al azar."
+                "Se rechaza la hipótesis nula. Existe evidencia "
+                "estadística de una diferencia entre las capacidades "
+                "promedio de las plantas de Gas y Carbón en los "
+                "registros seleccionados."
             )
         else:
             st.info(
-                "Con los filtros seleccionados, no hay evidencia suficiente para afirmar que "
-                "el promedio de capacidad entre Gas y Carbón sea diferente."
+                "No se rechaza la hipótesis nula. No se encontró "
+                "evidencia estadística suficiente para concluir "
+                "que las capacidades promedio de Gas y Carbón "
+                "sean diferentes."
             )
 
-        with st.expander("Detalle técnico"):
-            st.write(f"Promedio Gas: {gas_vals.mean():.2f} MW (n = {len(gas_vals)})")
-            st.write(f"Promedio Carbón: {coal_vals.mean():.2f} MW (n = {len(coal_vals)})")
-            st.write(f"Estadístico t: {t_stat:.4f}")
-            st.write(f"Valor p (p-value): {p_val:.4e}")
+        st.caption(
+            "Se utiliza un nivel de significancia de 0,05. El intervalo "
+            "de confianza corresponde a la diferencia Gas menos Carbón. "
+            "La prueba identifica diferencias estadísticas, pero no "
+            "demuestra que el tipo de combustible sea su causa."
+        )
+
     else:
         st.warning(
-            "Se necesitan al menos 2 plantas de Gas y 2 de Carbón en los filtros actuales "
-            "para realizar la comparación."
+            "Se necesitan al menos 2 plantas de Gas y 2 de Carbón "
+            "con capacidad válida para realizar la comparación. "
+            "Modifica los filtros para incluir ambos combustibles."
         )
+
 
 
 with tab4:
