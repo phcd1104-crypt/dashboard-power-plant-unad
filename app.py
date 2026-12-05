@@ -341,6 +341,83 @@ with tab4:
 
     st.subheader("Hallazgos")
 
+    
+    # ==========================================
+    # VISUALIZACIONES DE LOS HALLAZGOS
+    # ==========================================
+
+    st.markdown("---")
+    st.subheader("Visualizaciones que respaldan los hallazgos")
+
+    # GRÁFICO 1: Cantidad de plantas por grupo energético
+
+    resumen = (
+        dff.groupby("grupo")
+        .agg(
+            cantidad_plantas=("grupo", "size"),
+            capacidad_instalada=("capacity_mw", "sum")
+        )
+        .reset_index()
+    )
+
+    st.markdown("#### 1. Cantidad de plantas por fuente energética")
+
+    st.bar_chart(
+        resumen.set_index("grupo")["cantidad_plantas"],
+        y_label="Cantidad de plantas",
+        x_label="Grupo energético"
+    )
+
+    st.caption(
+        "Este gráfico permite comparar cuántas plantas existen "
+        "en cada grupo de fuentes energéticas seleccionado."
+    )
+
+    st.markdown("#### Capacidad instalada por fuente energética")
+
+    st.bar_chart(
+        resumen.set_index("grupo")["capacidad_instalada"],
+        y_label="Capacidad instalada (MW)",
+        x_label="Grupo energético"
+    )
+
+    # GRÁFICO 2: Capacidad instalada frente a generación estimada
+
+    st.markdown("#### 2. Capacidad instalada vs. generación estimada")
+
+    columnas_scatter = ["capacity_mw", "estimated_generation_gwh"]
+
+    datos_scatter = dff[columnas_scatter].dropna()
+
+    datos_scatter = datos_scatter[
+        (datos_scatter["capacity_mw"] > 0) &
+        (datos_scatter["estimated_generation_gwh"] >= 0)
+    ]
+
+    if not datos_scatter.empty:
+
+        st.scatter_chart(
+            datos_scatter,
+            x="capacity_mw",
+            y="estimated_generation_gwh",
+            x_label="Capacidad instalada (MW)",
+            y_label="Generación estimada (GWh)"
+        )
+
+        st.caption(
+            "Cada punto representa una planta de generación eléctrica. "
+            "El gráfico permite observar si las plantas con mayor "
+            "capacidad instalada también presentan mayores niveles "
+            "de generación estimada. Esta asociación no demuestra causalidad."
+        )
+
+    else:
+        st.info(
+            "No hay suficientes datos disponibles para construir "
+            "el gráfico de dispersión con los filtros seleccionados."
+        )
+
+
     # ==========================================
     # CALCULAR PORCENTAJES DINÁMICOS
     # ==========================================
